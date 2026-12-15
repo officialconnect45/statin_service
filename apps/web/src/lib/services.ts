@@ -19,8 +19,49 @@ export type Service = {
 // Slugs are kept stable so existing /services/* URLs continue to resolve.
 export const services: Service[] = [
   {
-    slug: "saas",
+    slug: "ai-transformation",
     index: "01",
+    title: "AI transformation for business & product",
+    short: "AI transformation",
+    summary:
+      "We bring AI into how your business runs and into the products you sell: custom models, LLM features, AI agents, and copilots, built on your data.",
+    lede: "AI that changes how the business works, not a chatbot on the side. We find where AI creates real value, build the models and agents, and engineer them into the products and systems your team already uses.",
+    audience:
+      "Businesses that want AI in their operations, and product teams that want AI-powered features their customers can feel.",
+    includes: [
+      "AI strategy: use-case discovery, ROI, and a roadmap",
+      "Custom and fine-tuned models trained on your data",
+      "LLM features, copilots, and RAG over your documents",
+      "AI agents that automate multi-step business workflows",
+      "Evaluation, monitoring, and secure, private deployment",
+    ],
+    scoping:
+      "Starts with a short AI discovery sprint, then a proof of concept with measurable success criteria before full rollout.",
+    outcome:
+      "AI running inside your business and product, with measured gains in time saved, accuracy, and revenue.",
+    phases: [
+      {
+        name: "Discover",
+        detail:
+          "We map workflows, data, and product journeys, and rank AI use cases by value, feasibility, and risk.",
+      },
+      {
+        name: "Build",
+        detail:
+          "Models are trained or fine-tuned on your data, and agents and AI features are built with evaluations from day one.",
+      },
+      {
+        name: "Integrate & scale",
+        detail:
+          "AI is wired into your apps and systems, monitored in production, and improved as real usage comes in.",
+      },
+    ],
+    stack: ["OpenAI", "Claude", "Llama", "PyTorch", "LangChain", "Vector DBs", "Python"],
+    specimen: "integration",
+  },
+  {
+    slug: "saas",
+    index: "02",
     title: "Web apps & SaaS platforms",
     short: "Web apps",
     summary:
@@ -61,7 +102,7 @@ export const services: Service[] = [
   },
   {
     slug: "mobile",
-    index: "02",
+    index: "03",
     title: "Mobile apps",
     short: "Mobile apps",
     summary:
@@ -102,7 +143,7 @@ export const services: Service[] = [
   },
   {
     slug: "ecommerce",
-    index: "03",
+    index: "04",
     title: "Commerce systems",
     short: "Commerce",
     summary:
@@ -143,7 +184,7 @@ export const services: Service[] = [
   },
   {
     slug: "integrations",
-    index: "04",
+    index: "05",
     title: "Backend, data & AI integrations",
     short: "Integrations",
     summary:
@@ -184,7 +225,7 @@ export const services: Service[] = [
   },
   {
     slug: "websites",
-    index: "05",
+    index: "06",
     title: "Business websites",
     short: "Websites",
     summary:
@@ -225,7 +266,7 @@ export const services: Service[] = [
   },
   {
     slug: "agency",
-    index: "06",
+    index: "07",
     title: "White-label agency delivery",
     short: "Agency delivery",
     summary:

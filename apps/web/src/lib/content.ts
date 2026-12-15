@@ -49,26 +49,27 @@ export const markets = ["Sweden", "Denmark", "Norway", "Estonia", "Latvia", "Lit
 export const problemSteps = [
   {
     phase: "The problem",
-    title: "Your business grew. Your software didn't.",
+    title: "Everyone talks about AI. Few businesses actually use it.",
     detail:
-      "A slow website, a store that can't keep up, and orders, stock, and customers spread across tools and spreadsheets. Every quick fix adds another tool.",
+      "Data sits in scattered tools, teams still copy and paste, and the product looks the same as it did before AI. Generic chatbots bolted on the side don't change how the business works.",
   },
   {
     phase: "Our approach",
-    title: "We connect everything into one system.",
+    title: "We find where AI creates real value.",
     detail:
-      "We learn how your business really works, then connect products, stock, customers, and orders, so everyone works from the same numbers.",
+      "We map your workflows, data, and product, then pick the use cases with a clear return: the decisions, tasks, and features where AI saves hours or wins customers.",
   },
   {
-    phase: "Automated and secure",
-    title: "Repetitive work runs itself, safely.",
+    phase: "AI built in",
+    title: "Custom models and agents, wired into your systems.",
     detail:
-      "We automate the daily copy-paste and checks, add AI where it really saves time, and build in secure logins and payments from day one.",
+      "We fine-tune models on your data, build AI agents and copilots, and integrate them into your apps, products, and workflows, securely, with your data staying yours.",
   },
   {
     phase: "The result",
-    title: "One system that works, and numbers you can trust.",
-    detail: "A fast, reliable system your team can run on its own, with clear reports on what is working.",
+    title: "An AI-native business, with numbers you can trust.",
+    detail:
+      "Faster operations, smarter products, and measured results: accuracy, time saved, and revenue impact, tracked from the first release.",
   },
 ] as const;
 

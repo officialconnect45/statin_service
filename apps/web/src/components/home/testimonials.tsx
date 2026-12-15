@@ -1,3 +1,4 @@
+import Image from "next/image";
 import type { CSSProperties } from "react";
 import { TestimonialCarousel } from "@/components/testimonials/testimonial-carousel";
 import { Container } from "@/components/ui/container";
@@ -11,6 +12,7 @@ const clientProducts = [
     name: "Bleiben",
     url: "https://bleiben.co.in/",
     host: "bleiben.co.in",
+    logo: "/clients/bleiben.svg",
     category: "Hospitality SaaS",
     summary:
       "A channel manager for homestays, villas, and holiday homes. Keeps Airbnb, Booking.com, Vrbo, and direct bookings in sync on one live calendar, with a booking site, unified inbox, and profit tracking.",
@@ -20,6 +22,7 @@ const clientProducts = [
     name: "Scanee",
     url: "https://scanee.statin.io/",
     host: "scanee.statin.io",
+    logo: "/clients/scanee.svg",
     category: "Restaurant tech",
     summary:
       "QR ordering for restaurants. Guests scan, browse a photo menu, and order from the table; the kitchen gets a real-time order board and kitchen-ready tickets.",
@@ -91,12 +94,13 @@ export async function Testimonials() {
                 >
                   <span aria-hidden="true" className="bg-brand absolute inset-x-0 top-0 h-1" />
                   <span className="flex items-center gap-4">
-                    <span
-                      aria-hidden="true"
-                      className="bg-brand inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl font-[family-name:var(--font-display)] text-lg font-semibold text-white shadow-[0_10px_24px_-10px_rgb(91_70_240/0.8)]"
-                    >
-                      {product.name.charAt(0)}
-                    </span>
+                    <Image
+                      src={product.logo}
+                      alt={`${product.name} logo`}
+                      width={48}
+                      height={48}
+                      className="h-12 w-12 shrink-0 rounded-2xl shadow-[0_10px_24px_-12px_rgb(15_23_42/0.45)]"
+                    />
                     <span className="min-w-0 flex-1">
                       <span className="block font-[family-name:var(--font-display)] text-xl font-semibold tracking-tight text-ink">
                         {product.name}

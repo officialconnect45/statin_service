@@ -7,11 +7,11 @@ export const site = {
     city: "Tallinn",
     country: "Estonia",
   },
-  title: "Statin · Engineering for web apps, commerce, and AI integrations",
+  title: "Statin · AI transformation for businesses and products",
   description:
-    "Statin is a product engineering company. We design and build custom web apps, SaaS platforms, mobile apps, commerce systems, and backend, data, and AI integrations, with security, performance, and measurement engineered in.",
+    "Statin is an AI transformation company. We bring AI into businesses and products: custom models, LLM features, AI agents, and automation, engineered into the web apps, mobile apps, and systems your team already runs on.",
   short:
-    "A product engineering company building web apps, mobile apps, commerce systems, and backend, data, and AI integrations.",
+    "An AI transformation company: custom models, AI agents, and AI-powered products, engineered into the systems your business runs on.",
   year: 2026,
   twitter: "@statin_26",
 } as const;

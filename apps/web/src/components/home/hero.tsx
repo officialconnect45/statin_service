@@ -25,38 +25,38 @@ const chips: {
   icon: ReactNode;
 }[] = [
   {
-    id: "saas",
-    title: "Web apps & SaaS",
-    detail: "Built to scale",
-    href: "/services/saas",
+    id: "ai",
+    title: "Custom AI models",
+    detail: "Trained on your data",
+    href: "/services/ai-transformation",
     className: "top-[16%] -left-24",
     delay: "0s",
-    icon: <path d="M3 5.5h14v9H3zM3 8.5h14M7 17.5h6" />,
-  },
-  {
-    id: "ai",
-    title: "AI integrations",
-    detail: "Into real workflows",
-    href: "/services/integrations",
-    className: "-right-24 bottom-[18%]",
-    delay: "-2s",
     icon: (
       <path d="M10 2.5v3M10 14.5v3M2.5 10h3M14.5 10h3M5.2 5.2l2 2M12.8 12.8l2 2M14.8 5.2l-2 2M7.2 12.8l-2 2M10 7.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5Z" />
     ),
   },
   {
+    id: "saas",
+    title: "AI in your product",
+    detail: "Copilots · Smart features",
+    href: "/services/ai-transformation",
+    className: "-right-24 bottom-[18%]",
+    delay: "-2s",
+    icon: <path d="M3 5.5h14v9H3zM3 8.5h14M7 17.5h6" />,
+  },
+  {
     id: "commerce",
-    title: "Commerce",
-    detail: "Shopify · WooCommerce",
-    href: "/services/ecommerce",
+    title: "AI agents & automation",
+    detail: "Work that runs itself",
+    href: "/services/integrations",
     className: "top-[16%] -right-24",
     delay: "-4s",
-    icon: <path d="M3 3.5h2l1.6 9h8.9l1.5-6.5H6M8 16.5h.01M14 16.5h.01" />,
+    icon: <path d="M4 10a6 6 0 0 1 10.2-4.3M16 10a6 6 0 0 1-10.2 4.3M14.5 2.5v3.2h-3.2M5.5 17.5v-3.2h3.2" />,
   },
   {
     id: "security",
-    title: "Security built in",
-    detail: "From the first release",
+    title: "Secure & governed",
+    detail: "Your data stays yours",
     href: "/approach",
     className: "bottom-[18%] -left-24",
     delay: "-1s",
@@ -101,21 +101,22 @@ export function Hero() {
 
         <Container className="relative pt-44 pb-20 text-center sm:pt-35 lg:pt-40 lg:pb-28">
           <Eyebrow className="fade-load mx-auto bg-white/70 text-cobalt shadow-[0_8px_24px_-12px_rgb(91_70_240/0.45)] backdrop-blur">
-            Product engineering · Web · Commerce · AI
+            AI transformation · Custom models · AI products
           </Eyebrow>
 
           <SplitText
             as="h1"
             id="hero-title"
             load
-            text="We engineer the systems your business runs on."
+            text="We transform businesses and products with AI."
             accentFrom={5}
             className="t-display mx-auto mt-8 max-w-[15ch] text-balance text-ink"
           />
 
           <p className="fade-load t-lede mx-auto mt-8 max-w-2xl text-ink-soft" style={{ "--d": 500 } as CSSProperties}>
-            Statin designs and builds custom web apps, commerce platforms, and backend, data, and AI integrations, with
-            security, performance, and measurement built in from the first release.
+            Statin brings AI into the heart of your business and your product: custom models trained on your data, LLM
+            features and AI agents built into the apps and systems you already run, with security and measurement from day
+            one.
           </p>
 
           <div
@@ -127,8 +128,8 @@ export function Hero() {
                 Talk to Statin
               </ButtonLink>
             </Magnetic>
-            <ButtonLink href="#capabilities" variant="line" arrow={false} className="h-13 w-full px-7 sm:w-auto">
-              See what we build
+            <ButtonLink href="#ai-transformation" variant="line" arrow={false} className="h-13 w-full px-7 sm:w-auto">
+              See how we transform with AI
             </ButtonLink>
           </div>
 
@@ -169,13 +170,13 @@ export function Hero() {
               <span aria-hidden="true" className="glow-ring" />
               {/* Product showcase: what we build, as the screens a customer would see */}
               <div className="grid gap-2 sm:gap-3 lg:grid-cols-12">
-                <Showcase tile="saas" label="Web apps & SaaS" className="lg:col-span-7 lg:row-span-2">
+                <Showcase tile="saas" label="AI-powered products" className="lg:col-span-7 lg:row-span-2">
                   <Specimen variant="saas" fill className={FRAMELESS} />
                 </Showcase>
-                <Showcase tile="commerce" label="Commerce" className="hidden sm:block lg:col-span-5">
+                <Showcase tile="commerce" label="AI in commerce" className="hidden sm:block lg:col-span-5">
                   <Specimen variant="commerce" className={FRAMELESS} />
                 </Showcase>
-                <Showcase tile="ai" label="Integrations & AI" className="hidden sm:block lg:col-span-5">
+                <Showcase tile="ai" label="Custom AI & agents" className="hidden sm:block lg:col-span-5">
                   <Specimen variant="integration" className={FRAMELESS} />
                 </Showcase>
               </div>

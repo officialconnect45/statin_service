@@ -1,5 +1,6 @@
 import { Suspense, type CSSProperties } from "react";
 import Link from "next/link";
+import { AiTransformation } from "@/components/home/ai-transformation";
 import { Capabilities } from "@/components/home/capabilities";
 import { ClosingCta } from "@/components/home/closing-cta";
 import { Credibility } from "@/components/home/credibility";
@@ -24,7 +25,10 @@ export default function Home() {
       {/* 1. Hero: who we are and what we build */}
       <Hero />
 
-      {/* 2. The problem we solve, in four steps */}
+      {/* 2. AI transformation: business, product, custom models */}
+      <AiTransformation />
+
+      {/* 3. The problem we solve, in four steps */}
       <ProblemStory />
 
       {/* 3. Services */}
@@ -34,12 +38,12 @@ export default function Home() {
             <SectionHeading
               id="capabilities-title"
               eyebrow="What we build"
-              title="Six ways we put systems to work."
+              title="AI first, engineered end to end."
               className="lg:col-span-7"
             />
             <p data-reveal className="t-lede text-ink-soft lg:col-span-5">
-              Each one is scoped, designed, and engineered as a system the team can run after launch, not a file waiting
-              for the next contractor.
+              AI transformation leads, backed by the web, mobile, commerce, and data engineering it needs to run in the
+              real world, as systems your team can own after launch.
             </p>
           </div>
           <div className="mt-16">

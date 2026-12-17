@@ -169,3 +169,100 @@ export type SentEmailRecord = {
 };
 
 export type ListSentEmailsResponse = { emails: SentEmailRecord[] };
+
+// ── Task Manager (/tasks) ──────────────────────────────────────────────────
+// Team members sign in at /tasks; tasks live in MongoDB (statin_build → tasks).
+
+export const TASK_STATUSES = ["pending", "in_progress", "on_hold", "in_review", "completed", "cancelled"] as const;
+export type TaskStatus = (typeof TASK_STATUSES)[number];
+
+/** Statuses that count as finished; everything else is current work. */
+export const CLOSED_TASK_STATUSES: readonly TaskStatus[] = ["completed", "cancelled"];
+
+export type TeamMemberRecord = {
+  id: string;
+  name: string;
+  /** Generated from the name; used as a stable seed for the avatar colour. */
+  username: string;
+  /** Role shown next to the name, e.g. "Frontend developer". */
+  title: string;
+  /** "admin" is the superadmin signing in with the /admin credentials: full access, not assignable. */
+  role: "member" | "admin";
+  /** Inactive members are hidden from pickers and cannot be assigned new tasks. */
+  active: boolean;
+};
+
+/** Name and role, set by the admin on /tasks/team. */
+export type TeamMemberInput = { name: string; title: string; active: boolean };
+export type TeamMemberField = "name" | "title";
+
+export type SaveTeamMemberResponse =
+  | { status: "success"; member: TeamMemberRecord }
+  | { status: "error"; message: string; errors?: Partial<Record<TeamMemberField, string>> };
+
+/** The one username and password every team member signs in with. */
+export type TeamLoginSettings = { configured: boolean; username: string };
+export type TeamLoginField = "username" | "password";
+
+export type SaveTeamLoginResponse =
+  | { status: "success"; settings: TeamLoginSettings }
+  | { status: "error"; message: string; errors?: Partial<Record<TeamLoginField, string>> };
+
+export type TaskHistoryAction = "created" | "status" | "reassigned" | "deadline" | "edited" | "note";
+
+export type TaskHistoryEntry = {
+  /** ISO timestamp. */
+  at: string;
+  action: TaskHistoryAction;
+  byId: string;
+  byName: string;
+  /** Previous value (status key, member name, or ISO deadline). */
+  from?: string;
+  to?: string;
+  note?: string;
+};
+
+export type TaskRecord = {
+  id: string;
+  title: string;
+  details: string;
+  status: TaskStatus;
+  assignee: TeamMemberRecord;
+  createdBy: TeamMemberRecord;
+  /** ISO timestamps. */
+  assignedAt: string;
+  deadline: string;
+  completedAt: string | null;
+  updatedAt: string;
+  history: TaskHistoryEntry[];
+};
+
+export type TaskInput = {
+  title: string;
+  details: string;
+  assigneeId: string;
+  /** ISO timestamp. */
+  deadline: string;
+};
+
+export type TaskField = keyof TaskInput | "status" | "note";
+
+export type TaskActivityRecord = TaskHistoryEntry & { taskId: string; taskTitle: string };
+
+/**
+ * Shared team login. `credential` identifies the current team password; it is
+ * kept in the session and checked on every request, so changing the password
+ * signs everyone out.
+ */
+export type TeamLoginResponse = { status: "success"; credential: string } | { status: "error"; message: string };
+
+/** The built-in Admin account (superadmin signing in with the /admin credentials). */
+export type AdminAccountResponse = { status: "success"; member: TeamMemberRecord } | { status: "error"; message: string };
+
+export type ListTeamMembersResponse = { members: TeamMemberRecord[] };
+export type ListTasksResponse = { tasks: TaskRecord[] };
+export type ListTaskActivityResponse = { activity: TaskActivityRecord[] };
+
+export type SaveTaskResponse =
+  | { status: "success"; task: TaskRecord }
+  | { status: "error"; message: string; errors?: Partial<Record<TaskField, string>> };

@@ -3,12 +3,9 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 
 /*
- * Task Manager sessions. Separate from the admin session: its own cookie,
- * scoped to /tasks, and its own signing key.
- *
- *  - "admin":  the superadmin, signed in with the /admin credentials.
- *  - "team":   signed in with the shared team login, no name picked yet.
- *  - "member": signed in with the team login and picked their own name.
+ * Task Manager session. The team signs in with the /admin credentials; this
+ * cookie is separate from the /admin one (its own name, scoped to /tasks, its
+ * own signing key) so the two areas stay independent.
  *
  * TASKS_SESSION_SECRET (32+ chars) signs the cookie. Without it the key is
  * derived from ADMIN_API_KEY, which the Task Manager needs anyway.
@@ -17,20 +14,15 @@ import { cookies } from "next/headers";
 export const TASK_MANAGER_COOKIE = "statin_tasks";
 const SESSION_SECONDS = 60 * 60 * 12;
 
-export type SessionKind = "admin" | "team" | "member";
-
 export type TaskManagerSessionPayload = {
-  kind: SessionKind;
-  /** Member id; empty for "team". */
+  /** Built-in Admin account id that tasks and history are recorded under. */
   sub: string;
   name: string;
-  username: string;
-  /** Admin: fingerprint of the admin password. Team/member: the team login credential. */
+  /** Fingerprint of the admin password: changing it signs everyone out of /tasks too. */
   fp: string;
   exp: number;
 };
 
-/** Short fingerprint of the admin password config, stored in admin sessions. */
 export function adminFingerprint(passwordFingerprint: string) {
   return createHash("sha256").update(`statin-tasks-admin:${passwordFingerprint}`).digest("base64url").slice(0, 22);
 }
@@ -70,8 +62,7 @@ export function verifyTaskManagerToken(token: string): TaskManagerSessionPayload
 
   try {
     const payload = JSON.parse(Buffer.from(data, "base64url").toString("utf8")) as TaskManagerSessionPayload;
-    if (!["admin", "team", "member"].includes(payload.kind)) return null;
-    if (payload.kind !== "team" && !/^[a-f0-9]{24}$/i.test(payload.sub)) return null;
+    if (!/^[a-f0-9]{24}$/i.test(payload.sub)) return null;
     if (typeof payload.fp !== "string" || !payload.fp) return null;
     if (typeof payload.exp !== "number" || payload.exp * 1000 <= Date.now()) return null;
     return payload;

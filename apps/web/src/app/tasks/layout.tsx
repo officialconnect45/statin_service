@@ -7,7 +7,7 @@ export const metadata: Metadata = {
 
 export default function TaskManagerLayout({ children }: LayoutProps<"/tasks">) {
   return (
-    <main id="main" className="flex min-h-svh flex-1 flex-col bg-paper lg:has-[[data-tasks-sidebar]:not([style*=none])]:pl-60">
+    <main id="main" className="flex min-h-svh flex-1 flex-col bg-paper">
       {children}
     </main>
   );

@@ -18,6 +18,12 @@ export interface ITaskHistory {
   note?: string;
 }
 
+export interface IChecklistItem {
+  _id: Types.ObjectId;
+  text: string;
+  done: boolean;
+}
+
 export interface ITask extends Document {
   title: string;
   details: string;
@@ -26,8 +32,11 @@ export interface ITask extends Document {
   createdBy: Types.ObjectId;
   /** Recorded automatically when the task is created or reassigned. */
   assignedAt: Date;
-  deadline: Date;
+  /** Optional. */
+  deadline: Date | null;
   completedAt: Date | null;
+  /** Sub-items ticked off while the task is in progress. */
+  checklist: Types.DocumentArray<IChecklistItem & Types.Subdocument>;
   history: ITaskHistory[];
   createdAt: Date;
   updatedAt: Date;
@@ -46,6 +55,11 @@ const HistorySchema = new Schema<ITaskHistory>(
   { _id: false },
 );
 
+const ChecklistSchema = new Schema<IChecklistItem>({
+  text: { type: String, required: true, trim: true, maxlength: 200 },
+  done: { type: Boolean, default: false },
+});
+
 const TaskSchema = new Schema<ITask>(
   {
     title:       { type: String, required: true, trim: true, maxlength: 140 },
@@ -54,8 +68,9 @@ const TaskSchema = new Schema<ITask>(
     assignee:    { type: Schema.Types.ObjectId, ref: "TeamMember", required: true },
     createdBy:   { type: Schema.Types.ObjectId, ref: "TeamMember", required: true },
     assignedAt:  { type: Date, required: true },
-    deadline:    { type: Date, required: true },
+    deadline:    { type: Date, default: null },
     completedAt: { type: Date, default: null },
+    checklist:   { type: [ChecklistSchema], default: [] },
     history:     { type: [HistorySchema], default: [] },
   },
   { timestamps: true, collection: "tasks" },

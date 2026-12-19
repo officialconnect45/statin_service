@@ -2,13 +2,7 @@
 
 import type { TeamMemberRecord } from "@statin/types";
 import { useActionState, useState } from "react";
-import {
-  saveTeamLogin,
-  saveTeamMember,
-  setMemberActive,
-  type MemberFormState,
-  type TeamLoginFormState,
-} from "@/app/tasks/actions";
+import { saveTeamMember, setMemberActive, type MemberFormState } from "@/app/tasks/actions";
 import { Avatar } from "@/components/tasks/avatar";
 import { fieldClass } from "@/components/tasks/task-form";
 
@@ -114,7 +108,7 @@ export function MemberRow({ member, openTasks }: { member: TeamMemberRecord; ope
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">
           {member.name}
-          {member.active ? null : <span className="ml-2 rounded-full bg-paper-deep px-2 py-0.5 text-xs font-normal text-mist">Inactive</span>}
+          {member.active ? null : <span className="ml-2 rounded-full bg-paper-deep px-2 py-0.5 text-xs font-normal text-mist">Not on board</span>}
         </p>
         <p className="truncate text-sm text-mist">{member.title || "No role set"}</p>
       </div>
@@ -138,57 +132,10 @@ export function MemberRow({ member, openTasks }: { member: TeamMemberRecord; ope
               member.active ? "border-line text-ink-soft hover:border-danger hover:text-danger" : "border-cobalt text-cobalt hover:bg-cobalt hover:text-white"
             }`}
           >
-            {member.active ? "Deactivate" : "Reactivate"}
+            {member.active ? "Remove from board" : "Add back"}
           </button>
         </form>
       </div>
     </div>
-  );
-}
-
-/** The one username and password the whole team signs in with. */
-export function TeamLoginForm({ configured, username }: { configured: boolean; username: string }) {
-  const [state, action, pending] = useActionState(async (previous: TeamLoginFormState, formData: FormData) => {
-    return saveTeamLogin(previous, formData);
-  }, {});
-
-  return (
-    <form action={action} className="space-y-4" noValidate>
-      <label className="block">
-        <span className="text-sm font-medium">Team username</span>
-        <input
-          name="username"
-          required
-          defaultValue={username || "team"}
-          autoComplete="off"
-          autoCapitalize="none"
-          aria-invalid={state.errors?.username ? true : undefined}
-          className={fieldClass}
-        />
-        <FieldError message={state.errors?.username} />
-      </label>
-      <label className="block">
-        <span className="text-sm font-medium">{configured ? "New team password" : "Team password"}</span>
-        <input
-          name="password"
-          type="password"
-          required
-          minLength={8}
-          autoComplete="new-password"
-          aria-invalid={state.errors?.password ? true : undefined}
-          className={fieldClass}
-        />
-        <FieldError message={state.errors?.password} />
-        {!state.errors?.password ? (
-          <p className="mt-1.5 text-xs text-mist">
-            At least 8 characters. {configured ? "Saving a new password signs everyone out." : ""}
-          </p>
-        ) : null}
-      </label>
-      <Message state={state} />
-      <button type="submit" disabled={pending} className={`${button} w-full`}>
-        {pending ? "Saving" : configured ? "Update team login" : "Set team login"}
-      </button>
-    </form>
   );
 }

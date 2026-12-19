@@ -16,9 +16,9 @@ export default function TaskManagerLoginPage({ searchParams }: PageProps<"/tasks
       <div className="relative w-full max-w-md">
         <Logo />
         <div className="mt-10 rounded-3xl border border-night-line bg-night-2 p-7 sm:p-9">
-          <p className="t-eyebrow text-signal">Team</p>
-          <h1 className="mt-4 text-3xl font-medium tracking-tight">Sign in to the Task Manager</h1>
-          <p className="mt-3 text-sm text-fog">Use the team login your admin shared with you, or the admin login.</p>
+          <p className="t-eyebrow text-signal">Task Manager</p>
+          <h1 className="mt-4 text-3xl font-medium tracking-tight">Sign in to the team board</h1>
+          <p className="mt-3 text-sm text-fog">Use the admin username and password.</p>
           <Suspense fallback={<div className="mt-8 h-64" />}>
             <LoginGate searchParams={searchParams} />
           </Suspense>
@@ -34,8 +34,7 @@ async function LoginGate({ searchParams }: { searchParams: PageProps<"/tasks/log
 
   // After an expired session, show the form instead of bouncing back to /tasks.
   if (!expired) {
-    const session = await getTaskManagerSession();
-    if (session) redirect(session.kind === "team" ? "/tasks/who" : "/tasks");
+    if (await getTaskManagerSession()) redirect("/tasks");
   }
 
   if (!taskManagerConfigured()) {
@@ -44,8 +43,8 @@ async function LoginGate({ searchParams }: { searchParams: PageProps<"/tasks/log
         <p className="font-medium text-white">The Task Manager is not set up yet.</p>
         <p className="mt-2">
           Set <code className="font-mono text-signal">API_BASE_URL</code> and{" "}
-          <code className="font-mono text-signal">ADMIN_API_KEY</code> in the server&apos;s environment, then sign in
-          with the admin login to add the team.
+          <code className="font-mono text-signal">ADMIN_API_KEY</code> in the server&apos;s environment, along with
+          the admin login.
         </p>
       </div>
     );

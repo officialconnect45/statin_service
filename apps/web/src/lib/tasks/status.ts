@@ -1,32 +1,41 @@
-import type { TaskStatus } from "@statin/types";
+import type { BoardStatus, TaskStatus } from "@statin/types";
 
-// Mirrors TASK_STATUSES in packages/types (the web app imports only types from there).
-export const TASK_STATUSES: readonly TaskStatus[] = ["pending", "in_progress", "on_hold", "in_review", "completed", "cancelled"];
-const CLOSED: readonly TaskStatus[] = ["completed", "cancelled"];
+/** The four board columns, in order. */
+export const BOARD_COLUMNS: { status: BoardStatus; label: string }[] = [
+  { status: "pending", label: "To do" },
+  { status: "in_progress", label: "In progress" },
+  { status: "in_review", label: "Review" },
+  { status: "completed", label: "Done" },
+];
 
 export const STATUS_LABEL: Record<TaskStatus, string> = {
-  pending: "Pending",
+  pending: "To do",
   in_progress: "In progress",
   on_hold: "On hold",
-  in_review: "In review",
-  completed: "Completed",
+  in_review: "Review",
+  completed: "Done",
   cancelled: "Cancelled",
 };
 
 /** Badge colours per status. */
 export const STATUS_STYLE: Record<TaskStatus, string> = {
-  pending: "bg-amber-50 text-amber-700 ring-amber-200",
+  pending: "bg-slate-100 text-slate-700 ring-slate-200",
   in_progress: "bg-indigo-50 text-cobalt ring-indigo-200",
-  on_hold: "bg-slate-100 text-slate-600 ring-slate-200",
+  on_hold: "bg-amber-50 text-amber-700 ring-amber-200",
   in_review: "bg-sky-50 text-sky-700 ring-sky-200",
   completed: "bg-emerald-50 text-emerald-700 ring-emerald-200",
   cancelled: "bg-rose-50 text-rose-700 ring-rose-200",
 };
 
-export const STATUS_OPTIONS = TASK_STATUSES.map((value) => ({ value, label: STATUS_LABEL[value] }));
+/** Which board column a task sits in (older on-hold tasks show under In progress). */
+export function boardColumn(status: TaskStatus): BoardStatus | null {
+  if (status === "on_hold") return "in_progress";
+  if (status === "cancelled") return null;
+  return status;
+}
 
 export function isClosedStatus(status: TaskStatus) {
-  return CLOSED.includes(status);
+  return status === "completed" || status === "cancelled";
 }
 
 export function statusLabel(value: string | undefined) {

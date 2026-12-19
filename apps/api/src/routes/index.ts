@@ -12,17 +12,18 @@ import { getOutreachSender, sendOutreach } from "./outreach.js";
 import {
   createTask,
   createTeamMember,
+  deleteTask,
   editTask,
+  getBoard,
   getTask,
-  getTeamLogin,
   listAllTeamMembers,
   listTaskActivity,
   listTasks,
   listTeamMembers,
-  requireTaskAccess,
-  saveTeamLogin,
+  moveTask,
+  requireTaskAdmin,
   taskManagerAdminAccount,
-  teamLogin,
+  toggleChecklistItem,
   updateTaskStatus,
   updateTeamMember,
 } from "./task-manager.js";
@@ -67,22 +68,21 @@ router.delete("/admin/mail-templates/:id", requireAdminKey, deleteMailTemplate);
 // Sent mail history (admin only): every stored email, newest first
 router.get("/admin/emails", requireAdminKey, listSentEmails);
 
-// Task Manager (/tasks). Server-to-server only. The acting person is sent as
-// X-Task-Member and the team session as X-Task-Credential (see task-manager.ts).
-const team = requireTaskAccess("team");
-const member = requireTaskAccess("member");
-const admin = requireTaskAccess("admin");
-router.post("/task-manager/login", requireAdminKey, teamLogin);
+// Task Manager (/tasks). Server-to-server only; the team signs in with the admin
+// credentials and acts as the built-in Admin account (X-Task-Member).
+const tasks = requireTaskAdmin;
 router.post("/task-manager/admin", requireAdminKey, taskManagerAdminAccount);
-router.get("/task-manager/members", requireAdminKey, team, listTeamMembers);
-router.get("/task-manager/members/all", requireAdminKey, admin, listAllTeamMembers);
-router.post("/task-manager/members", requireAdminKey, admin, createTeamMember);
-router.put("/task-manager/members/:id", requireAdminKey, admin, updateTeamMember);
-router.get("/task-manager/team-login", requireAdminKey, admin, getTeamLogin);
-router.put("/task-manager/team-login", requireAdminKey, admin, saveTeamLogin);
-router.get("/task-manager/tasks", requireAdminKey, member, listTasks);
-router.post("/task-manager/tasks", requireAdminKey, member, createTask);
-router.get("/task-manager/tasks/:id", requireAdminKey, member, getTask);
-router.put("/task-manager/tasks/:id", requireAdminKey, member, editTask);
-router.put("/task-manager/tasks/:id/status", requireAdminKey, member, updateTaskStatus);
-router.get("/task-manager/activity", requireAdminKey, member, listTaskActivity);
+router.get("/task-manager/board", requireAdminKey, tasks, getBoard);
+router.get("/task-manager/members", requireAdminKey, tasks, listTeamMembers);
+router.get("/task-manager/members/all", requireAdminKey, tasks, listAllTeamMembers);
+router.post("/task-manager/members", requireAdminKey, tasks, createTeamMember);
+router.put("/task-manager/members/:id", requireAdminKey, tasks, updateTeamMember);
+router.get("/task-manager/tasks", requireAdminKey, tasks, listTasks);
+router.post("/task-manager/tasks", requireAdminKey, tasks, createTask);
+router.get("/task-manager/tasks/:id", requireAdminKey, tasks, getTask);
+router.put("/task-manager/tasks/:id", requireAdminKey, tasks, editTask);
+router.delete("/task-manager/tasks/:id", requireAdminKey, tasks, deleteTask);
+router.put("/task-manager/tasks/:id/status", requireAdminKey, tasks, updateTaskStatus);
+router.put("/task-manager/tasks/:id/move", requireAdminKey, tasks, moveTask);
+router.put("/task-manager/tasks/:id/checklist/:itemId", requireAdminKey, tasks, toggleChecklistItem);
+router.get("/task-manager/activity", requireAdminKey, tasks, listTaskActivity);

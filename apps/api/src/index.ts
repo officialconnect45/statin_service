@@ -32,7 +32,7 @@ app.use(
       }
     },
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization", "X-Task-Member", "X-Task-Credential"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Task-Member"],
   }),
 );
 

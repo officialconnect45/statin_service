@@ -170,11 +170,15 @@ export type SentEmailRecord = {
 
 export type ListSentEmailsResponse = { emails: SentEmailRecord[] };
 
-// ── Task Manager (/tasks) ──────────────────────────────────────────────────
-// Team members sign in at /tasks; tasks live in MongoDB (statin_build → tasks).
+// ── Task Manager (/tasks) ────────────────────────────────────────────────────
+// Signed in with the admin credentials and shared by the whole team. Tasks live
+// in MongoDB (statin_build → tasks), team members in team_members.
 
 export const TASK_STATUSES = ["pending", "in_progress", "on_hold", "in_review", "completed", "cancelled"] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
+
+/** The four board columns: To do, In progress, Review, Done. */
+export type BoardStatus = "pending" | "in_progress" | "in_review" | "completed";
 
 /** Statuses that count as finished; everything else is current work. */
 export const CLOSED_TASK_STATUSES: readonly TaskStatus[] = ["completed", "cancelled"];
@@ -182,31 +186,23 @@ export const CLOSED_TASK_STATUSES: readonly TaskStatus[] = ["completed", "cancel
 export type TeamMemberRecord = {
   id: string;
   name: string;
-  /** Generated from the name; used as a stable seed for the avatar colour. */
+  /** Generated from the name; a stable seed for the avatar colour. */
   username: string;
   /** Role shown next to the name, e.g. "Frontend developer". */
   title: string;
-  /** "admin" is the superadmin signing in with the /admin credentials: full access, not assignable. */
+  /** "admin" is the shared admin account everyone signs in as; it is never an assignee. */
   role: "member" | "admin";
-  /** Inactive members are hidden from pickers and cannot be assigned new tasks. */
+  /** Inactive members are hidden from the board and cannot be assigned new tasks. */
   active: boolean;
 };
 
-/** Name and role, set by the admin on /tasks/team. */
+/** Name and role, set on /tasks/team. */
 export type TeamMemberInput = { name: string; title: string; active: boolean };
 export type TeamMemberField = "name" | "title";
 
 export type SaveTeamMemberResponse =
   | { status: "success"; member: TeamMemberRecord }
   | { status: "error"; message: string; errors?: Partial<Record<TeamMemberField, string>> };
-
-/** The one username and password every team member signs in with. */
-export type TeamLoginSettings = { configured: boolean; username: string };
-export type TeamLoginField = "username" | "password";
-
-export type SaveTeamLoginResponse =
-  | { status: "success"; settings: TeamLoginSettings }
-  | { status: "error"; message: string; errors?: Partial<Record<TeamLoginField, string>> };
 
 export type TaskHistoryAction = "created" | "status" | "reassigned" | "deadline" | "edited" | "note";
 
@@ -222,6 +218,8 @@ export type TaskHistoryEntry = {
   note?: string;
 };
 
+export type ChecklistItem = { id: string; text: string; done: boolean };
+
 export type TaskRecord = {
   id: string;
   title: string;
@@ -231,9 +229,10 @@ export type TaskRecord = {
   createdBy: TeamMemberRecord;
   /** ISO timestamps. */
   assignedAt: string;
-  deadline: string;
+  deadline: string | null;
   completedAt: string | null;
   updatedAt: string;
+  checklist: ChecklistItem[];
   history: TaskHistoryEntry[];
 };
 
@@ -241,27 +240,30 @@ export type TaskInput = {
   title: string;
   details: string;
   assigneeId: string;
-  /** ISO timestamp. */
+  /** ISO timestamp, or "" for no deadline. */
   deadline: string;
+  /** Checklist items, one per entry. On edit, items keep their ticks when the text matches. */
+  checklist: string[];
 };
 
 export type TaskField = keyof TaskInput | "status" | "note";
 
 export type TaskActivityRecord = TaskHistoryEntry & { taskId: string; taskTitle: string };
 
-/**
- * Shared team login. `credential` identifies the current team password; it is
- * kept in the session and checked on every request, so changing the password
- * signs everyone out.
- */
-export type TeamLoginResponse = { status: "success"; credential: string } | { status: "error"; message: string };
-
-/** The built-in Admin account (superadmin signing in with the /admin credentials). */
+/** The built-in Admin account everyone signs in as. */
 export type AdminAccountResponse = { status: "success"; member: TeamMemberRecord } | { status: "error"; message: string };
 
 export type ListTeamMembersResponse = { members: TeamMemberRecord[] };
 export type ListTasksResponse = { tasks: TaskRecord[] };
 export type ListTaskActivityResponse = { activity: TaskActivityRecord[] };
+
+/** Board: open tasks plus anything finished in the last 24 hours. */
+export type TaskBoardResponse = {
+  tasks: TaskRecord[];
+  members: TeamMemberRecord[];
+  /** Tasks marked done in the last 7 days. */
+  completedThisWeek: number;
+};
 
 export type SaveTaskResponse =
   | { status: "success"; task: TaskRecord }

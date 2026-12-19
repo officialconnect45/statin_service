@@ -4,7 +4,7 @@ import type { TaskStatus } from "@statin/types";
 import { useActionState, useState } from "react";
 import { updateTaskStatus, type TaskFormState } from "@/app/tasks/actions";
 import { fieldClass } from "@/components/tasks/task-form";
-import { STATUS_OPTIONS } from "@/lib/tasks/status";
+import { BOARD_COLUMNS, boardColumn } from "@/lib/tasks/status";
 
 const initialState: TaskFormState = {};
 
@@ -22,11 +22,11 @@ export function StatusForm({ taskId, status }: { taskId: string; status: TaskSta
       <input type="hidden" name="id" value={taskId} />
       <label className="block">
         <span className="text-sm font-medium">Status</span>
-        <select name="status" defaultValue={status} className={fieldClass}>
-          {STATUS_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>
+        <select name="status" defaultValue={boardColumn(status) ?? status} className={fieldClass}>
+          {BOARD_COLUMNS.map((option) => (
+            <option key={option.status} value={option.status}>
               {option.label}
-              {option.value === status ? " (current)" : ""}
+              {option.status === boardColumn(status) ? " (current)" : ""}
             </option>
           ))}
         </select>
@@ -53,7 +53,7 @@ export function StatusForm({ taskId, status }: { taskId: string; status: TaskSta
         disabled={pending}
         className="inline-flex h-11 w-full items-center justify-center rounded-full bg-cobalt px-5 text-sm font-medium text-white transition-colors hover:bg-cobalt-hover disabled:cursor-wait disabled:opacity-70"
       >
-        {pending ? "Updating" : "Update status"}
+        {pending ? "Saving" : "Save"}
       </button>
     </form>
   );

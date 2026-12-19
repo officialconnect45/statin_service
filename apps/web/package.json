@@ -10,6 +10,7 @@
     "admin:password": "node scripts/set-admin-password.mjs"
   },
   "dependencies": {
+    "@dnd-kit/core": "^6.3.1",
     "@statin/types": "*",
     "next": "^16.5.3",
     "react": "19.3.0",

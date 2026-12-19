@@ -1,42 +1,37 @@
-import { randomBytes } from "node:crypto";
 import type {
   AdminAccountResponse,
+  ChecklistItem,
   ListTaskActivityResponse,
   ListTasksResponse,
   ListTeamMembersResponse,
   SaveTaskResponse,
-  SaveTeamLoginResponse,
   SaveTeamMemberResponse,
   TaskActivityRecord,
+  TaskBoardResponse,
   TaskField,
   TaskHistoryEntry,
   TaskRecord,
-  TeamLoginField,
-  TeamLoginResponse,
-  TeamLoginSettings,
   TeamMemberField,
   TeamMemberRecord,
 } from "@statin/types";
+import { randomBytes } from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
 import { isValidObjectId, Types } from "mongoose";
-import { CLOSED_STATUSES, Task, TASK_STATUSES, type ITaskHistory, type TaskStatusValue } from "../db/models/task.model.js";
-import { TaskSetting } from "../db/models/task-setting.model.js";
+import {
+  CLOSED_STATUSES,
+  Task,
+  TASK_STATUSES,
+  type IChecklistItem,
+  type ITaskHistory,
+  type TaskStatusValue,
+} from "../db/models/task.model.js";
 import { TeamMember } from "../db/models/team-member.model.js";
-import { DUMMY_HASH, hashPassword, safeEqual, verifyPassword } from "../lib/password.js";
 
 /*
  * Task Manager (/tasks). Every route here sits behind requireAdminKey: only
- * the web server calls it, after checking the session cookie.
- *
- * Two ways in:
- *  - Admin: the superadmin signs in with the /admin credentials (checked by the
- *    web server) and acts as the built-in Admin account. Full access.
- *  - Team: everyone shares one username and password, set by the admin. After
- *    signing in, each person picks their own name, so history records who did
- *    what. Requests carry `X-Task-Credential`, which must match the current
- *    team login; changing the password signs everyone out.
- * The acting person is sent as `X-Task-Member: <id>` and re-checked here, so a
- * deactivated member loses access on their next request.
+ * the web server calls it, after checking the admin session. The whole team
+ * signs in with the admin credentials and acts as the built-in Admin account,
+ * sent as `X-Task-Member: <id>` and re-checked here.
  */
 
 type StoredMember = {
@@ -56,21 +51,25 @@ type StoredTask = {
   assignee: StoredMember | Types.ObjectId | null;
   createdBy: StoredMember | Types.ObjectId | null;
   assignedAt: Date;
-  deadline: Date;
+  deadline?: Date | null;
   completedAt?: Date | null;
   updatedAt?: Date;
+  checklist?: IChecklistItem[];
   history?: ITaskHistory[];
 };
 
-type Actor = { id: string; name: string; admin: boolean };
+type Actor = { id: string; name: string };
 
 /** Username of the built-in admin account; "@" keeps it apart from generated usernames. */
 const ADMIN_USERNAME = "@admin";
 const MEMBERS_ONLY = { role: { $ne: "admin" as const } };
 const MEMBER_FIELDS = "name username title role active";
+const BOARD_STATUSES = ["pending", "in_progress", "in_review", "completed"] as const;
 
+const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_CLOSED = 300;
 const MAX_ACTIVITY = 150;
+const MAX_CHECKLIST = 30;
 const POPULATE = [
   { path: "assignee", select: MEMBER_FIELDS },
   { path: "createdBy", select: MEMBER_FIELDS },
@@ -102,6 +101,10 @@ function toHistory(entry: ITaskHistory): TaskHistoryEntry {
   };
 }
 
+function toChecklist(items: IChecklistItem[] | undefined): ChecklistItem[] {
+  return (items ?? []).map((item) => ({ id: String(item._id), text: item.text, done: Boolean(item.done) }));
+}
+
 function toRecord(doc: StoredTask): TaskRecord {
   return {
     id: doc._id.toString(),
@@ -111,9 +114,10 @@ function toRecord(doc: StoredTask): TaskRecord {
     assignee: toMember(doc.assignee),
     createdBy: toMember(doc.createdBy),
     assignedAt: new Date(doc.assignedAt).toISOString(),
-    deadline: new Date(doc.deadline).toISOString(),
+    deadline: doc.deadline ? new Date(doc.deadline).toISOString() : null,
     completedAt: doc.completedAt ? new Date(doc.completedAt).toISOString() : null,
     updatedAt: doc.updatedAt ? new Date(doc.updatedAt).toISOString() : "",
+    checklist: toChecklist(doc.checklist),
     // Newest first.
     history: (doc.history ?? []).map(toHistory).reverse(),
   };
@@ -132,73 +136,47 @@ function parseDate(value: unknown) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-// ── Access ───────────────────────────────────────────────────────────────────
-type AccessLevel = "team" | "member" | "admin";
-
-/**
- * "team":   signed in with the team login (no name picked yet is fine), or admin.
- * "member": a picked team member, or admin.
- * "admin":  admin only.
- */
-export function requireTaskAccess(level: AccessLevel) {
-  return async (req: Request, res: Response, next: NextFunction) => {
-    const id = req.get("x-task-member") ?? "";
-    const credential = req.get("x-task-credential") ?? "";
-    try {
-      let actor: Actor | null = null;
-      if (id) {
-        if (!isValidObjectId(id)) return res.status(401).json({ error: "Sign in again." });
-        const member = await TeamMember.findOne({ _id: id, active: true }).select("name role").lean<StoredMember>();
-        if (!member) return res.status(401).json({ error: "This team member is no longer active. Sign in again." });
-        actor = { id: member._id.toString(), name: member.name ?? "", admin: member.role === "admin" };
-      }
-
-      if (!actor?.admin) {
-        const login = await TaskSetting.findOne({ key: "team-login" }).select("version").lean<{ version: string }>();
-        if (!login || !credential || !safeEqual(credential, login.version)) {
-          return res.status(401).json({ error: "The team login has changed. Sign in again." });
-        }
-      }
-
-      if (level !== "team" && !actor) return res.status(401).json({ error: "Pick your name first." });
-      if (level === "admin" && !actor?.admin) return res.status(403).json({ error: "Only the admin can do this." });
-
-      res.locals.actor = actor;
-      return next();
-    } catch (err) {
-      console.error("[tasks] Access check failed:", err);
-      return res.status(500).json({ error: "Could not check your access." });
-    }
-  };
+async function loadRecord(id: Types.ObjectId | string) {
+  const saved = await Task.findById(id).populate(POPULATE).lean<StoredTask>();
+  return saved ? toRecord(saved) : null;
 }
 
-// ── Sign in ──────────────────────────────────────────────────────────────────
-/** The shared team login. Returns the credential the session must carry. */
-export async function teamLogin(req: Request, res: Response<TeamLoginResponse>) {
-  const username = String(req.body?.username ?? "").trim().toLowerCase();
-  const password = String(req.body?.password ?? "");
-  const failure = { status: "error" as const, message: "Incorrect username or password." };
+/** Applies a status change to a loaded task, with history and completion time. */
+function applyStatus(task: InstanceType<typeof Task>, status: TaskStatusValue, actor: Actor, now: Date, note?: string) {
+  if (task.status === status) return false;
+  task.history.push({
+    at: now,
+    action: "status",
+    by: new Types.ObjectId(actor.id),
+    byName: actor.name,
+    from: task.status,
+    to: status,
+    ...(note ? { note } : {}),
+  });
+  task.completedAt = status === "completed" ? now : isClosed(status) ? task.completedAt ?? now : null;
+  task.status = status;
+  return true;
+}
 
-  if (!username || username.length > 64 || !password || password.length > 256) {
-    return res.status(401).json(failure);
-  }
-
+// ── Access: the shared admin account ────────────────────────────────────────
+export async function requireTaskAdmin(req: Request, res: Response, next: NextFunction) {
+  const id = req.get("x-task-member") ?? "";
+  if (!isValidObjectId(id)) return res.status(401).json({ error: "Sign in again." });
   try {
-    const login = await TaskSetting.findOne({ key: "team-login" }).lean<{ username: string; passwordHash: string; version: string }>();
-    // Always run scrypt so timing does not reveal whether the username matched.
-    const passwordOk = await verifyPassword(password, login?.passwordHash ?? DUMMY_HASH);
-    if (!login || !passwordOk || !safeEqual(username, login.username)) return res.status(401).json(failure);
-    return res.json({ status: "success", credential: login.version });
+    const member = await TeamMember.findOne({ _id: id, role: "admin", active: true }).select("name").lean<StoredMember>();
+    if (!member) return res.status(401).json({ error: "Sign in again." });
+    res.locals.actor = { id: member._id.toString(), name: member.name ?? "Admin" } satisfies Actor;
+    return next();
   } catch (err) {
-    console.error("[tasks] Team login failed:", err);
-    return res.status(500).json({ status: "error", message: "Could not sign in right now." });
+    console.error("[tasks] Access check failed:", err);
+    return res.status(500).json({ error: "Could not check your access." });
   }
 }
 
 /**
- * The superadmin signs in with the /admin credentials, which the web server
- * checks. This returns (creating on first use) the built-in Admin account so
- * tasks and history can record who did what.
+ * The web server checks the /admin credentials, then calls this to get
+ * (creating on first use) the built-in Admin account that tasks and history
+ * are recorded under.
  */
 export async function taskManagerAdminAccount(_req: Request, res: Response<AdminAccountResponse>) {
   try {
@@ -219,47 +197,11 @@ export async function taskManagerAdminAccount(_req: Request, res: Response<Admin
   }
 }
 
-// ── Team login settings (admin) ──────────────────────────────────────────────
-export async function getTeamLogin(_req: Request, res: Response<TeamLoginSettings | { error: string }>) {
-  try {
-    const login = await TaskSetting.findOne({ key: "team-login" }).select("username").lean<{ username: string }>();
-    return res.json({ configured: Boolean(login), username: login?.username ?? "" });
-  } catch (err) {
-    console.error("[tasks] Failed to load team login:", err);
-    return res.status(500).json({ error: "Could not load the team login." });
-  }
-}
-
-export async function saveTeamLogin(req: Request, res: Response<SaveTeamLoginResponse>) {
-  const username = String(req.body?.username ?? "").trim().toLowerCase();
-  const password = String(req.body?.password ?? "");
-  const errors: Partial<Record<TeamLoginField, string>> = {};
-  if (!/^[a-z0-9._-]{3,64}$/.test(username)) {
-    errors.username = "Use 3 to 64 characters: letters, numbers, dot, dash, or underscore.";
-  }
-  if (password.length < 8 || password.length > 256) errors.password = "Use at least 8 characters.";
-  if (Object.keys(errors).length > 0) {
-    return res.status(422).json({ status: "error", message: "Check the highlighted fields.", errors });
-  }
-
-  try {
-    await TaskSetting.findOneAndUpdate(
-      { key: "team-login" },
-      { key: "team-login", username, passwordHash: await hashPassword(password), version: randomBytes(18).toString("base64url") },
-      { upsert: true, runValidators: true },
-    );
-    return res.json({ status: "success", settings: { configured: true, username } });
-  } catch (err) {
-    console.error("[tasks] Failed to save team login:", err);
-    return res.status(500).json({ status: "error", message: "Could not save the team login." });
-  }
-}
-
 // ── Team members ─────────────────────────────────────────────────────────────
-/** Active members (name picker, assignee lists, team panel). */
+/** Active members (board rows and assignee lists). */
 export async function listTeamMembers(_req: Request, res: Response<ListTeamMembersResponse | { error: string }>) {
   try {
-    const docs = await TeamMember.find({ active: true, ...MEMBERS_ONLY }).select(MEMBER_FIELDS).sort({ name: 1 }).lean<StoredMember[]>();
+    const docs = await TeamMember.find({ active: true, ...MEMBERS_ONLY }).select(MEMBER_FIELDS).sort({ createdAt: 1 }).lean<StoredMember[]>();
     return res.json({ members: docs.map(toMember) });
   } catch (err) {
     console.error("[tasks] Failed to list members:", err);
@@ -267,10 +209,10 @@ export async function listTeamMembers(_req: Request, res: Response<ListTeamMembe
   }
 }
 
-/** Every member, including inactive ones (admin team page). */
+/** Every member, including inactive ones (Team page). */
 export async function listAllTeamMembers(_req: Request, res: Response<ListTeamMembersResponse | { error: string }>) {
   try {
-    const docs = await TeamMember.find({ ...MEMBERS_ONLY }).select(MEMBER_FIELDS).sort({ active: -1, name: 1 }).lean<StoredMember[]>();
+    const docs = await TeamMember.find({ ...MEMBERS_ONLY }).select(MEMBER_FIELDS).sort({ active: -1, createdAt: 1 }).lean<StoredMember[]>();
     return res.json({ members: docs.map(toMember) });
   } catch (err) {
     console.error("[tasks] Failed to list members:", err);
@@ -340,13 +282,40 @@ export async function updateTeamMember(req: Request<{ id: string }>, res: Respon
   }
 }
 
+// ── Board ────────────────────────────────────────────────────────────────────
+/** Open tasks, plus tasks finished in the last 24 hours, plus the team. */
+export async function getBoard(_req: Request, res: Response<TaskBoardResponse | { error: string }>) {
+  const now = Date.now();
+  try {
+    const [docs, members, completedThisWeek] = await Promise.all([
+      Task.find({
+        $or: [
+          { status: { $nin: CLOSED_STATUSES } },
+          { status: "completed", completedAt: { $gte: new Date(now - DAY_MS) } },
+        ],
+      })
+        .sort({ createdAt: 1 })
+        .populate(POPULATE)
+        .lean<StoredTask[]>(),
+      TeamMember.find({ active: true, ...MEMBERS_ONLY }).select(MEMBER_FIELDS).sort({ createdAt: 1 }).lean<StoredMember[]>(),
+      Task.countDocuments({ status: "completed", completedAt: { $gte: new Date(now - 7 * DAY_MS) } }),
+    ]);
+    res.set("Cache-Control", "no-store");
+    return res.json({ tasks: docs.map(toRecord), members: members.map(toMember), completedThisWeek });
+  } catch (err) {
+    console.error("[tasks] Failed to load board:", err);
+    return res.status(500).json({ error: "Could not load the board." });
+  }
+}
+
 // ── Tasks ────────────────────────────────────────────────────────────────────
+/** "closed": finished tasks, newest first (the Completed archive). */
 export async function listTasks(req: Request, res: Response<ListTasksResponse | { error: string }>) {
   const scope = req.query.scope === "closed" ? "closed" : "open";
   try {
     const query =
       scope === "open"
-        ? Task.find({ status: { $nin: CLOSED_STATUSES } }).sort({ deadline: 1 })
+        ? Task.find({ status: { $nin: CLOSED_STATUSES } }).sort({ createdAt: 1 })
         : Task.find({ status: { $in: CLOSED_STATUSES } }).sort({ completedAt: -1, updatedAt: -1 }).limit(MAX_CLOSED);
     const docs = await query.populate(POPULATE).lean<StoredTask[]>();
     res.set("Cache-Control", "no-store");
@@ -360,10 +329,10 @@ export async function listTasks(req: Request, res: Response<ListTasksResponse | 
 export async function getTask(req: Request<{ id: string }>, res: Response<{ task: TaskRecord } | { error: string }>) {
   if (!isValidObjectId(req.params.id)) return res.status(404).json({ error: "Task not found." });
   try {
-    const doc = await Task.findById(req.params.id).populate(POPULATE).lean<StoredTask>();
-    if (!doc) return res.status(404).json({ error: "Task not found." });
+    const task = await loadRecord(req.params.id);
+    if (!task) return res.status(404).json({ error: "Task not found." });
     res.set("Cache-Control", "no-store");
-    return res.json({ task: toRecord(doc) });
+    return res.json({ task });
   } catch (err) {
     console.error("[tasks] Failed to load task:", err);
     return res.status(500).json({ error: "Could not load the task." });
@@ -372,18 +341,27 @@ export async function getTask(req: Request<{ id: string }>, res: Response<{ task
 
 type Errors = Partial<Record<TaskField, string>>;
 
-async function validateTaskBody(body: Record<string, unknown>, { requireFuture }: { requireFuture: boolean }) {
+function parseChecklist(value: unknown, errors: Errors) {
+  const items = (Array.isArray(value) ? value : [])
+    .map((item) => String(item ?? "").trim())
+    .filter(Boolean);
+  if (items.length > MAX_CHECKLIST) errors.checklist = `Keep the checklist to ${MAX_CHECKLIST} items.`;
+  else if (items.some((item) => item.length > 200)) errors.checklist = "Keep each checklist item under 200 characters.";
+  return items.slice(0, MAX_CHECKLIST);
+}
+
+async function validateTaskBody(body: Record<string, unknown>) {
   const title = String(body.title ?? "").trim();
   const details = String(body.details ?? "").trim();
   const assigneeId = String(body.assigneeId ?? "");
-  const deadline = parseDate(body.deadline);
+  const rawDeadline = String(body.deadline ?? "").trim();
+  const deadline = rawDeadline ? parseDate(rawDeadline) : null;
   const errors: Errors = {};
 
-  if (title.length < 3 || title.length > 140) errors.title = "Enter a title between 3 and 140 characters.";
+  if (title.length < 2 || title.length > 140) errors.title = "Enter a title between 2 and 140 characters.";
   if (details.length > 4000) errors.details = "Keep the details under 4,000 characters.";
-  if (!deadline) errors.deadline = "Pick a deadline date and time.";
-  // A minute of slack for the time it takes to submit the form.
-  else if (requireFuture && deadline.getTime() < Date.now() - 60_000) errors.deadline = "The deadline is in the past.";
+  if (rawDeadline && !deadline) errors.deadline = "Pick a valid date and time.";
+  const checklist = parseChecklist(body.checklist, errors);
 
   let assignee: StoredMember | null = null;
   if (!isValidObjectId(assigneeId)) errors.assigneeId = "Choose who the task is for.";
@@ -392,14 +370,14 @@ async function validateTaskBody(body: Record<string, unknown>, { requireFuture }
     if (!assignee) errors.assigneeId = "Choose an active team member.";
   }
 
-  return { title, details, deadline, assignee, errors };
+  return { title, details, deadline, assignee, checklist, errors };
 }
 
 export async function createTask(req: Request, res: Response<SaveTaskResponse>) {
   const actor = actorOf(res);
   try {
-    const { title, details, deadline, assignee, errors } = await validateTaskBody(req.body ?? {}, { requireFuture: true });
-    if (Object.keys(errors).length > 0 || !deadline || !assignee) {
+    const { title, details, deadline, assignee, checklist, errors } = await validateTaskBody(req.body ?? {});
+    if (Object.keys(errors).length > 0 || !assignee) {
       return res.status(422).json({ status: "error", message: "Check the highlighted fields.", errors });
     }
 
@@ -412,59 +390,17 @@ export async function createTask(req: Request, res: Response<SaveTaskResponse>) 
       createdBy: actor.id,
       assignedAt: now,
       deadline,
+      checklist: checklist.map((text) => ({ text, done: false })),
       history: [{ at: now, action: "created", by: actor.id, byName: actor.name, to: assignee.name }],
     });
-    const saved = await Task.findById(doc._id).populate(POPULATE).lean<StoredTask>();
-    return res.status(201).json({ status: "success", task: toRecord(saved!) });
+    return res.status(201).json({ status: "success", task: (await loadRecord(doc._id))! });
   } catch (err) {
     console.error("[tasks] Create failed:", err);
     return res.status(500).json({ status: "error", message: "Could not create the task." });
   }
 }
 
-/** Status change and/or a note. Only the assignee or the person who created the task. */
-export async function updateTaskStatus(req: Request<{ id: string }>, res: Response<SaveTaskResponse>) {
-  const actor = actorOf(res);
-  if (!isValidObjectId(req.params.id)) return res.status(404).json({ status: "error", message: "Task not found." });
-
-  const status = String(req.body?.status ?? "") as TaskStatusValue;
-  const note = String(req.body?.note ?? "").trim();
-  if (!TASK_STATUSES.includes(status)) {
-    return res.status(422).json({ status: "error", message: "Choose a status.", errors: { status: "Choose a status." } });
-  }
-  if (note.length > 1000) {
-    return res.status(422).json({ status: "error", message: "Keep the note under 1,000 characters.", errors: { note: "Keep the note under 1,000 characters." } });
-  }
-
-  try {
-    const task = await Task.findById(req.params.id);
-    if (!task) return res.status(404).json({ status: "error", message: "Task not found." });
-    if (!actor.admin && String(task.assignee) !== actor.id && String(task.createdBy) !== actor.id) {
-      return res.status(403).json({ status: "error", message: "Only the assignee, the person who created this task, or an admin can update it." });
-    }
-    if (task.status === status && !note) {
-      return res.status(422).json({ status: "error", message: "Pick a new status or add a note.", errors: { status: "Pick a new status or add a note." } });
-    }
-
-    const now = new Date();
-    if (task.status !== status) {
-      task.history.push({ at: now, action: "status", by: new Types.ObjectId(actor.id), byName: actor.name, from: task.status, to: status, ...(note ? { note } : {}) });
-      task.completedAt = status === "completed" ? now : isClosed(status) ? task.completedAt ?? now : null;
-      task.status = status;
-    } else {
-      task.history.push({ at: now, action: "note", by: new Types.ObjectId(actor.id), byName: actor.name, note });
-    }
-    await task.save();
-
-    const saved = await Task.findById(task._id).populate(POPULATE).lean<StoredTask>();
-    return res.json({ status: "success", task: toRecord(saved!) });
-  } catch (err) {
-    console.error("[tasks] Status update failed:", err);
-    return res.status(500).json({ status: "error", message: "Could not update the task." });
-  }
-}
-
-/** Title, details, assignee, deadline. Only the person who created the task. */
+/** Title, details, assignee, deadline, checklist. */
 export async function editTask(req: Request<{ id: string }>, res: Response<SaveTaskResponse>) {
   const actor = actorOf(res);
   if (!isValidObjectId(req.params.id)) return res.status(404).json({ status: "error", message: "Task not found." });
@@ -472,12 +408,9 @@ export async function editTask(req: Request<{ id: string }>, res: Response<SaveT
   try {
     const task = await Task.findById(req.params.id);
     if (!task) return res.status(404).json({ status: "error", message: "Task not found." });
-    if (!actor.admin && String(task.createdBy) !== actor.id) {
-      return res.status(403).json({ status: "error", message: "Only the person who created this task or an admin can edit it." });
-    }
 
-    const { title, details, deadline, assignee, errors } = await validateTaskBody(req.body ?? {}, { requireFuture: false });
-    if (Object.keys(errors).length > 0 || !deadline || !assignee) {
+    const { title, details, deadline, assignee, checklist, errors } = await validateTaskBody(req.body ?? {});
+    if (Object.keys(errors).length > 0 || !assignee) {
       return res.status(422).json({ status: "error", message: "Check the highlighted fields.", errors });
     }
 
@@ -491,27 +424,157 @@ export async function editTask(req: Request<{ id: string }>, res: Response<SaveT
       task.assignee = assignee._id;
       task.assignedAt = now;
     }
-    if (task.deadline.getTime() !== deadline.getTime()) {
-      changes.push({ at: now, action: "deadline", by, byName: actor.name, from: task.deadline.toISOString(), to: deadline.toISOString() });
+    const previousDeadline = task.deadline ?? null;
+    if ((previousDeadline?.getTime() ?? null) !== (deadline?.getTime() ?? null)) {
+      changes.push({
+        at: now,
+        action: "deadline",
+        by,
+        byName: actor.name,
+        from: previousDeadline?.toISOString() ?? "",
+        to: deadline?.toISOString() ?? "",
+      });
       task.deadline = deadline;
     }
-    if (task.title !== title || (task.details ?? "") !== details) {
+
+    // Keep ticks on items whose text did not change.
+    const previousItems = task.checklist.map((item) => ({ text: item.text, done: item.done }));
+    const sameChecklist =
+      previousItems.length === checklist.length && previousItems.every((item, index) => item.text === checklist[index]);
+    if (task.title !== title || (task.details ?? "") !== details || !sameChecklist) {
       changes.push({ at: now, action: "edited", by, byName: actor.name });
       task.title = title;
       task.details = details;
+      if (!sameChecklist) {
+        const done = new Set(previousItems.filter((item) => item.done).map((item) => item.text));
+        task.set("checklist", checklist.map((text) => ({ text, done: done.has(text) })));
+      }
     }
 
-    if (changes.length === 0) {
-      return res.status(422).json({ status: "error", message: "Nothing changed." });
-    }
+    if (changes.length === 0) return res.status(422).json({ status: "error", message: "Nothing changed." });
     task.history.push(...changes);
     await task.save();
-
-    const saved = await Task.findById(task._id).populate(POPULATE).lean<StoredTask>();
-    return res.json({ status: "success", task: toRecord(saved!) });
+    return res.json({ status: "success", task: (await loadRecord(task._id))! });
   } catch (err) {
     console.error("[tasks] Edit failed:", err);
     return res.status(500).json({ status: "error", message: "Could not save the task." });
+  }
+}
+
+/** Status change and/or a note (task page). */
+export async function updateTaskStatus(req: Request<{ id: string }>, res: Response<SaveTaskResponse>) {
+  const actor = actorOf(res);
+  if (!isValidObjectId(req.params.id)) return res.status(404).json({ status: "error", message: "Task not found." });
+
+  const status = String(req.body?.status ?? "") as TaskStatusValue;
+  const note = String(req.body?.note ?? "").trim();
+  if (!TASK_STATUSES.includes(status)) {
+    return res.status(422).json({ status: "error", message: "Choose a status.", errors: { status: "Choose a status." } });
+  }
+  if (note.length > 1000) {
+    return res.status(422).json({
+      status: "error",
+      message: "Keep the note under 1,000 characters.",
+      errors: { note: "Keep the note under 1,000 characters." },
+    });
+  }
+
+  try {
+    const task = await Task.findById(req.params.id);
+    if (!task) return res.status(404).json({ status: "error", message: "Task not found." });
+    if (task.status === status && !note) {
+      return res.status(422).json({
+        status: "error",
+        message: "Pick a new status or add a note.",
+        errors: { status: "Pick a new status or add a note." },
+      });
+    }
+
+    const now = new Date();
+    if (!applyStatus(task, status, actor, now, note || undefined)) {
+      task.history.push({ at: now, action: "note", by: new Types.ObjectId(actor.id), byName: actor.name, note });
+    }
+    await task.save();
+    return res.json({ status: "success", task: (await loadRecord(task._id))! });
+  } catch (err) {
+    console.error("[tasks] Status update failed:", err);
+    return res.status(500).json({ status: "error", message: "Could not update the task." });
+  }
+}
+
+/** Drag and drop on the board: a new column, and/or a new member's row. */
+export async function moveTask(req: Request<{ id: string }>, res: Response<SaveTaskResponse>) {
+  const actor = actorOf(res);
+  if (!isValidObjectId(req.params.id)) return res.status(404).json({ status: "error", message: "Task not found." });
+
+  const status = String(req.body?.status ?? "") as TaskStatusValue;
+  const assigneeId = String(req.body?.assigneeId ?? "");
+  if (!(BOARD_STATUSES as readonly string[]).includes(status) || !isValidObjectId(assigneeId)) {
+    return res.status(422).json({ status: "error", message: "Drop the task on a board column." });
+  }
+
+  try {
+    const [task, assignee] = await Promise.all([
+      Task.findById(req.params.id),
+      TeamMember.findOne({ _id: assigneeId, active: true, ...MEMBERS_ONLY }).select("name").lean<StoredMember>(),
+    ]);
+    if (!task) return res.status(404).json({ status: "error", message: "Task not found." });
+    if (!assignee) return res.status(422).json({ status: "error", message: "That team member is no longer active." });
+
+    const now = new Date();
+    let changed = false;
+    if (String(task.assignee) !== assigneeId) {
+      const previous = await TeamMember.findById(task.assignee).select("name").lean<StoredMember>();
+      task.history.push({
+        at: now,
+        action: "reassigned",
+        by: new Types.ObjectId(actor.id),
+        byName: actor.name,
+        from: previous?.name ?? "Former member",
+        to: assignee.name ?? "",
+      });
+      task.assignee = assignee._id;
+      task.assignedAt = now;
+      changed = true;
+    }
+    changed = applyStatus(task, status, actor, now) || changed;
+
+    if (changed) await task.save();
+    return res.json({ status: "success", task: (await loadRecord(task._id))! });
+  } catch (err) {
+    console.error("[tasks] Move failed:", err);
+    return res.status(500).json({ status: "error", message: "Could not move the task." });
+  }
+}
+
+/** Tick or untick one checklist item. */
+export async function toggleChecklistItem(req: Request<{ id: string; itemId: string }>, res: Response<SaveTaskResponse>) {
+  if (!isValidObjectId(req.params.id) || !isValidObjectId(req.params.itemId)) {
+    return res.status(404).json({ status: "error", message: "Checklist item not found." });
+  }
+  try {
+    const task = await Task.findOneAndUpdate(
+      { _id: req.params.id, "checklist._id": req.params.itemId },
+      { $set: { "checklist.$.done": req.body?.done === true } },
+      { returnDocument: "after" },
+    ).select("_id");
+    if (!task) return res.status(404).json({ status: "error", message: "Checklist item not found." });
+    return res.json({ status: "success", task: (await loadRecord(task._id))! });
+  } catch (err) {
+    console.error("[tasks] Checklist update failed:", err);
+    return res.status(500).json({ status: "error", message: "Could not update the checklist." });
+  }
+}
+
+export async function deleteTask(req: Request<{ id: string }>, res: Response) {
+  if (!isValidObjectId(req.params.id)) return res.status(404).json({ error: "Task not found." });
+  try {
+    const doc = await Task.findByIdAndDelete(req.params.id);
+    if (!doc) return res.status(404).json({ error: "Task not found." });
+    return res.status(204).end();
+  } catch (err) {
+    console.error("[tasks] Delete failed:", err);
+    return res.status(500).json({ error: "Could not delete the task." });
   }
 }
 

@@ -1,17 +1,17 @@
 import { Schema, model, Document } from "mongoose";
 
-// ── Team members who can sign in to the Task Manager (/tasks) ─────────────
-// Added by the admin on /tasks/team. Everyone signs in with the shared team
-// login (task_settings) and then picks their own name.
+// ── Team members in the Task Manager (/tasks) ────────────────────────────────
+// Added on /tasks/team. Each active member gets a row on the board. The team
+// signs in with the admin credentials, recorded as the built-in Admin account.
 export interface ITeamMember extends Document {
   name: string;
   /** Generated from the name (unique); a stable seed for avatars. */
   username: string;
   /** Job title shown next to the name. */
   title: string;
-  /** Inactive members cannot sign in or be assigned new tasks. */
+  /** Inactive members are hidden from the board and cannot be assigned new tasks. */
   active: boolean;
-  /** "admin" is the built-in account the superadmin signs in as; it cannot be assigned tasks. */
+  /** "admin" is the built-in account everyone signs in as; it is never an assignee. */
   role: "member" | "admin";
   createdAt: Date;
   updatedAt: Date;
